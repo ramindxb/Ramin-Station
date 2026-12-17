@@ -8,9 +8,12 @@ A tactile retro desktop media toolkit for downloading media, preparing video fil
 
 [Website](https://raminpiri.ir/station) · [Latest release](https://github.com/ramindxb/Ramin-Station/releases/latest) · [Report a bug](https://github.com/ramindxb/Ramin-Station/issues)
 
-> Version 2.1 is an unsigned personal release for macOS and Windows. Read the platform notes before installing.
+> Version 2.2 is an unsigned personal release for macOS and Windows. Read the platform notes before installing.
 
 ## Features
+
+- **Color DNA**: drop source photos or videos on the left and a reference on the right. Sample a palette, balance a neutral area, match colors, then save a .cube LUT, PNG or SDR MP4.
+- **Visual Brain**: save searchable timestamp notes in the expanded player or use Surprise Me for up to three random library clips.
 
 - Download video as MP4 at 1080p, 720p, or 480p.
 - Extract audio as MP3 at source, 256K, or 128K quality.
@@ -37,7 +40,7 @@ Download the appropriate package from [GitHub Releases](https://github.com/ramin
 
 ### macOS
 
-1. Download `Ramin-Station-2.1.0-macOS.dmg`.
+1. Download `Ramin-Station-2.2.0-macOS.dmg`.
 2. Drag **Ramin Station** into Applications.
 3. Because V2 is not notarized, Control-click the app and choose **Open** on first launch.
 
@@ -45,8 +48,8 @@ The macOS app supports Apple Silicon and Intel and targets macOS 13 or newer.
 
 ### Windows
 
-- Use `Ramin-Station-2.1.0-Windows-Setup.exe` for a normal per-user installation.
-- Use `Ramin-Station-2.1.0-Windows-Portable.zip` if you prefer a portable copy.
+- Use `Ramin-Station-2.2.0-Windows-Setup.exe` for a normal per-user installation.
+- Use `Ramin-Station-2.2.0-Windows-Portable.zip` if you prefer a portable copy.
 
 Windows SmartScreen may display **Unknown Publisher** because V2 is not code-signed.
 
@@ -111,8 +114,8 @@ app/
 Every pushed tag matching `v*` runs the GitHub release workflow. With the `STATION_UPDATE_PRIVATE_KEY` Actions secret configured, it builds all four packages, generates checksums and signed update metadata, and creates a GitHub Release. Without that secret, automatic publication is skipped; publish locally signed packages as described in [UPDATES.md](app/UPDATES.md). Existing releases and their signed packages are never overwritten by the workflow.
 
 ```bash
-git tag v2.1.0
-git push origin v2.1.0
+git tag v2.2.0
+git push origin v2.2.0
 ```
 
 ## Responsible use

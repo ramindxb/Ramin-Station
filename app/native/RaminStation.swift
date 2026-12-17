@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CryptoKit
 import UniformTypeIdentifiers
 import WebKit
@@ -114,6 +115,35 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    private var colorDrops: [String:URL] = [:]
+    func applicationWillTerminate(_ notification: Notification) {
+        for file in colorDrops.values { try? fileManager.removeItem(at:file) }
+    }
+
+    private func receiveColorDrop(_ action:String, _ payload:[String:Any]) throws -> [String:Any] {
+        if action == "colorDropStart" {
+            let ext = payload["ext"] as? String ?? ""
+            guard (Self.photoTypes + ["mp4","mov","mkv","avi","m4v","webm"]).contains(ext) else { throw StationError("Unsupported media type.") }
+            let token = UUID().uuidString
+            let url = fileManager.temporaryDirectory.appendingPathComponent(token+"."+ext)
+            try Data().write(to:url,options:.withoutOverwriting)
+            colorDrops[token] = url
+            return ["token":token,"path":url.path]
+        }
+        guard let token = payload["token"] as? String, let url = colorDrops[token] else { throw StationError("Unknown temporary file.") }
+        if action == "colorDropRelease" {
+            try fileManager.removeItem(at:url)
+            colorDrops.removeValue(forKey:token)
+        } else {
+            guard let encoded = payload["data"] as? String, let bytes = Data(base64Encoded:encoded) else { throw StationError("Invalid file data.") }
+            let file = try FileHandle(forWritingTo:url)
+            defer { try? file.close() }
+            try file.seekToEnd()
+            try file.write(contentsOf:bytes)
+        }
+        return ["ok":true]
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         DispatchQueue.global(qos: .utility).async {
             if !self.appUpdater.startupReceipt(ready: true) { DispatchQueue.main.async { NSApp.terminate(nil) } }
@@ -141,6 +171,11 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
               let requestID = body["id"] as? Int,
               let action = body["action"] as? String else { return }
         let payload = body["payload"] as? [String: Any] ?? [:]
+        if action.hasPrefix("colorDrop") {
+            do { respond(requestID, try receiveColorDrop(action,payload)) }
+            catch { respond(requestID, ["error":error.localizedDescription]) }
+            return
+        }
 
         if action == "updateStatus" { respond(requestID, appUpdater.status); return }
         if action == "updateAck" { respond(requestID, ["ok": true]); return }
@@ -238,6 +273,8 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
                     let source = try self.visualBrainFile(in: directory, name: payload["name"] as? String)
                     result = try self.playableCopy(source, enabled: true).result
                 case "compress": result = try self.compress(payload)
+                case "colorFrame", "colorVideo", "colorCube", "colorPhoto":
+                    result = try self.colorDNA(action, payload)
                 default: throw StationError("Unknown action.")
                 }
                 self.respond(requestID, result)
@@ -270,7 +307,13 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         let extensions = kind == "cookies" ? ["txt"] : ["mp4", "mov", "mkv", "avi", "m4v", "webm"]
-        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        if kind == "color" { panel.title = "Choose a clip or still" }
+        panel.allowedContentTypes = (extensions + (kind == "color" ? Self.photoTypes : [])).compactMap { UTType(filenameExtension: $0) }
+        if kind == "heic" || kind == "raw" {
+            panel.title = kind == "raw" ? "Choose a camera RAW photo" : "Choose a HEIC / HEIF photo"
+            let types = kind == "raw" ? Self.rawTypes : ["heic","heif"]
+            panel.allowedContentTypes = types.compactMap { UTType(filenameExtension: $0) }
+        }
         if panel.runModal() == .OK, let url = panel.url {
             respond(requestID, ["path": url.path])
         } else {
@@ -766,7 +809,10 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
         emitEvent(message: "Found \(files.count) matching video file(s).", progress: 0)
         for (index, source) in files.enumerated() {
             if wasCancelled() { throw StationError("Operation cancelled.") }
-            let destination = outputFolder.appendingPathComponent(source.deletingPathExtension().lastPathComponent + (editReady ? "_EDIT.mov" : "_HEVC.mp4"))
+            let stem = source.deletingPathExtension().lastPathComponent + (editReady ? "_EDIT" : "_HEVC")
+            let ext = editReady ? ".mov" : ".mp4"
+            let temporary = outputFolder.appendingPathComponent(".\(UUID().uuidString)\(ext)")
+            defer { try? fileManager.removeItem(at: temporary) }
             let base = Double(index) / Double(files.count) * 100
             let span = 100 / Double(files.count)
             let duration = probeDuration(source)
@@ -774,16 +820,99 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
             let codecArguments = editReady
                 ? ["-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le", "-c:a", "pcm_s16le"]
                 : ["-c:v", "libx265", "-preset", "slow", "-crf", settings.crf, "-tag:v", "hvc1", "-c:a", "aac", "-b:a", settings.audio]
-            let arguments = ["-hide_banner", "-loglevel", "warning", "-y", "-i", source.path] + codecArguments + ["-progress", "pipe:1", "-nostats", destination.path]
+            let arguments = ["-hide_banner", "-loglevel", "warning", "-n", "-i", source.path] + codecArguments + ["-progress", "pipe:1", "-nostats", temporary.path]
             let result = try runStreaming(ffmpeg, arguments, kind: "transcode", progressBase: base, progressSpan: span, duration: duration)
-            if wasCancelled() {
-                try? fileManager.removeItem(at: destination)
-                throw StationError("Operation cancelled.")
-            }
+            if wasCancelled() { throw StationError("Operation cancelled.") }
             if result.status != 0 { throw StationError(String(result.output.suffix(900))) }
+            var number = 1
+            while true {
+                let suffix = number == 1 ? "" : " (\(number))"
+                let destination = outputFolder.appendingPathComponent(stem + suffix + ext)
+                do {
+                    try fileManager.moveItem(at: temporary, to: destination)
+                    break
+                } catch CocoaError.fileWriteFileExists { number += 1 }
+            }
             emitEvent(message: "Finished \(source.lastPathComponent)", progress: base + span)
         }
         return ["message": editReady ? "\(files.count) edit-ready file(s) created" : "\(files.count) file(s) compressed", "folder": outputFolder.path]
+    }
+
+    static let rawTypes = ["raw","arw","cr2","cr3","nef","nrw","raf","orf","rw2","dng","pef","srw"]
+    static let photoTypes = ["jpg","jpeg","png","heic","heif"] + rawTypes
+
+    private func photoPNG(_ input: URL, preview: Bool, directory: URL) throws -> Data {
+        var image: CIImage?
+        if Self.rawTypes.contains(input.pathExtension.lowercased()) {
+            image = CIRAWFilter(imageURL: input)?.outputImage
+            if image == nil, let decoder = findExecutable("dcraw_emu") {
+                let tiff = directory.appendingPathComponent("developed.tiff")
+                let result = try run(decoder, ["-w","-6","-T","-o","1","-Z",tiff.path,input.path])
+                if result.status == 0 { image = CIImage(contentsOf: tiff) }
+            }
+        } else {
+            image = CIImage(contentsOf: input, options: [.applyOrientationProperty:true])
+        }
+        guard var photo = image, !photo.extent.isEmpty, !photo.extent.isInfinite else {
+            throw StationError("Unsupported photo or camera RAW. Try a developed PNG or DNG.")
+        }
+        if preview {
+            let scale = min(1,640/photo.extent.width,360/photo.extent.height)
+            photo = photo.transformed(by: CGAffineTransform(scaleX:scale,y:scale))
+        }
+        guard let data = CIContext().pngRepresentation(of: photo, format: preview ? .RGBA8 : .RGBA16, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else {
+            throw StationError("Could not decode this photo.")
+        }
+        return data
+    }
+
+    private func colorDNA(_ action: String, _ payload: [String:Any]) throws -> [String:Any] {
+        try beginJob()
+        defer { finishJob() }
+        let id = UUID().uuidString
+        let dir = fileManager.temporaryDirectory.appendingPathComponent(id)
+        try fileManager.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? fileManager.removeItem(at: dir) }
+        let downloads = fileManager.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+        let name = "Color-DNA-" + String(id.prefix(10))
+        if action != "colorFrame" {
+            guard let cube = payload["cube"] as? String, cube.hasPrefix("TITLE "), cube.utf8.count < 2000000 else { throw StationError("Invalid LUT") }
+            let file = action == "colorCube" ? downloads.appendingPathComponent(name+".cube") : dir.appendingPathComponent("grade.cube")
+            try Data(cube.utf8).write(to: file, options: .withoutOverwriting)
+            if action == "colorCube" { return ["path":file.path] }
+        }
+        guard let source = payload["source"] as? String, source.hasPrefix("/") else { throw StationError("Choose a file first.") }
+        let input = URL(fileURLWithPath:source)
+        if Self.photoTypes.contains(input.pathExtension.lowercased()) {
+            let data = try photoPNG(input, preview:action == "colorFrame", directory:dir)
+            if action == "colorFrame" { return ["png":data.base64EncodedString(),"info":"sRGB","duration":0,"photo":true] }
+            guard action == "colorPhoto", let ff = findExecutable("ffmpeg") else { throw StationError("Install FFmpeg via Download > Setup for PNG export.") }
+            try data.write(to:dir.appendingPathComponent("source.png"))
+            let out = downloads.appendingPathComponent(name+".png")
+            let result = try runStreaming(ff, ["-v","error","-nostdin","-n","-i","source.png","-vf","format=gbrap16le,lut3d=file=grade.cube:interp=tetrahedral,format=rgba64be","-frames:v","1","-update","1","output.png"],kind:"probe",directory:dir)
+            guard !wasCancelled(), result.status == 0 else { throw StationError(wasCancelled() ? "Cancelled" : "Photo export failed.") }
+            try fileManager.moveItem(at: dir.appendingPathComponent("output.png"), to:out)
+            return ["path":out.path]
+        }
+        guard action != "colorPhoto", let ff = findExecutable("ffmpeg"), let probe = findExecutable("ffprobe") else { throw StationError("Use Setup on the Download page to install FFmpeg and ffprobe.") }
+        let info = try run(probe, ["-v","error","-select_streams","v:0","-show_entries","stream=color_transfer,color_primaries","-of","csv=p=0",source]).output
+        let args = ["-nostdin","-v","error","-n"]
+        if action == "colorFrame" {
+            let frame = dir.appendingPathComponent("frame.png")
+            let time = max(0,payload["time"] as? Double ?? 0)
+            let result = try run(ff,args + ["-ss",String(time),"-i",source,"-frames:v","1","-vf","scale=640:360:force_original_aspect_ratio=decrease,format=rgb24",frame.path])
+            guard result.status == 0, let data = try? Data(contentsOf:frame) else { throw StationError("No frame at this time. Try 0 seconds.") }
+            return ["png":data.base64EncodedString(),"info":info,"duration":probeDuration(URL(fileURLWithPath:source))]
+        }
+        let out = downloads.appendingPathComponent(name+".mp4")
+        let filters = "format=gbrp16le,lut3d=file=grade.cube:interp=tetrahedral,scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+        let options = ["-i",source,"-map","0:v:0","-map","0:a?","-vf",filters,"-map_metadata","-1","-c:v","libx264","-crf","16","-color_primaries","bt709","-color_trc","bt709","-colorspace","bt709","-c:a","aac","-b:a","256k","-movflags","+faststart","-progress","pipe:1",out.path]
+        let result = try runStreaming(ff,args + options,kind:"transcode", duration:probeDuration(URL(fileURLWithPath:source)),directory:dir)
+        if wasCancelled() || result.status != 0 {
+            try? fileManager.removeItem(at:out)
+            throw StationError(wasCancelled() ? "Cancelled" : String(result.output.suffix(300)))
+        }
+        return ["path":out.path]
     }
 
     private func probeDuration(_ source: URL) -> Double {
@@ -821,8 +950,9 @@ final class RaminStationApp: NSObject, NSApplicationDelegate, WKScriptMessageHan
         return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
-    private func runStreaming(_ executable: String, _ arguments: [String], kind: String, progressBase: Double = 0, progressSpan: Double = 100, duration: Double = 0) throws -> (status: Int32, output: String) {
+    private func runStreaming(_ executable: String, _ arguments: [String], kind: String, progressBase: Double = 0, progressSpan: Double = 100, duration: Double = 0, directory: URL? = nil) throws -> (status: Int32, output: String) {
         let process = Process()
+        if let directory { process.currentDirectoryURL = directory }
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments

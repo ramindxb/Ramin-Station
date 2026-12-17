@@ -1,4 +1,4 @@
-# Ramin Station 2.1
+# Ramin Station 2.2
 
 This desktop release uses the supplied layered PSD as the exact visual source. The original PSD is preserved unchanged.
 
@@ -10,10 +10,10 @@ This desktop release uses the supplied layered PSD as the exact visual source. T
 
 ## Release packages
 
-- macOS installer image: `dist/Ramin-Station-2.1.0-macOS.dmg`
-- macOS archive: `dist/Ramin-Station-2.1.0-macOS.zip`
-- Windows installer: `dist/Ramin-Station-2.1.0-Windows-Setup.exe`
-- Windows portable archive: `dist/Ramin-Station-2.1.0-Windows-Portable.zip`
+- macOS installer image: `dist/Ramin-Station-2.2.0-macOS.dmg`
+- macOS archive: `dist/Ramin-Station-2.2.0-macOS.zip`
+- Windows installer: `dist/Ramin-Station-2.2.0-Windows-Setup.exe`
+- Windows portable archive: `dist/Ramin-Station-2.2.0-Windows-Portable.zip`
 
 The release is friends-only and unsigned. macOS may require Control-click → Open on first launch; Windows SmartScreen may show Unknown Publisher.
 

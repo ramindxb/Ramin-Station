@@ -64,6 +64,7 @@ cp "$app_source/index.html" "$app_source/download.html" "$app_source/compress.ht
 cp "$app_source/styles.css" "$app_source/tool.css" "$app_source/visual-brain.css" "$app_source/app.js" "$app_source/tool.js" "$app_source/visual-brain.js" "$contents/Resources/app/"
 cp "$app_source/updates.css" "$app_source/updates.js" "$app_source/update-config.json" "$contents/Resources/app/"
 cp -R "$app_source/assets/." "$contents/Resources/app/assets/"
+cp "$app_source"/color-*.{js,css,html} "$contents/Resources/app/"
 
 chmod -R u+w "$bundle"
 xattr -cr "$bundle"

@@ -152,11 +152,27 @@ async function compressFolder(payload, signal) {
   const outDir = path.join(folder, editReady ? 'Ramin Station Edit' : 'Ramin Station HEVC');
   fs.mkdirSync(outDir, {recursive:true});
   for (const file of files) {
-    const output = path.join(outDir,`${path.parse(file).name}${editReady ? '_EDIT.mov' : '_HEVC.mp4'}`);
+    const stem = path.parse(file).name + (editReady ? '_EDIT' : '_HEVC');
+    const ext = editReady ? '.mov' : '.mp4';
+    let output;
+    for (let i = 1; ; i++) {
+      output = path.join(outDir, stem + (i === 1 ? '' : ` (${i})`) + ext);
+      try {
+        fs.closeSync(fs.openSync(output, 'wx'));
+        break;
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    }
     const codec = editReady
       ? ['-c:v','prores_ks','-profile:v','0','-pix_fmt','yuv422p10le','-c:a','pcm_s16le']
       : ['-c:v','libx265','-preset','slow','-crf',settings.crf,'-tag:v','hvc1','-c:a','aac','-b:a',settings.audio];
-    await runMedia('ffmpeg',['-nostdin','-y','-i',file,...codec,output],()=>{},signal);
+    try {
+      await runMedia('ffmpeg',['-nostdin','-y','-i',file,...codec,output],()=>{},signal);
+    } catch (error) {
+      fs.rmSync(output, {force:true});
+      throw error;
+    }
   }
   return {message:editReady ? `${files.length} edit-ready file(s) created` : `${files.length} file(s) compressed`, folder:outDir};
 }

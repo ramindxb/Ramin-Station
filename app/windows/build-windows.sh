@@ -35,6 +35,7 @@ cp "$app_source/styles.css" "$app_source/tool.css" "$app_source/visual-brain.css
 cp "$app_source/updates.js" "$app_source/updates.css" "$web_target/"
 cp "$app_source/update-config.json" "$windows_source/update-config.json"
 cp -R "$app_source/assets/." "$web_target/assets/"
+cp "$app_source"/color-*.{js,css,html} "$web_target/"
 
 (cd "$app_source/updater" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-H windowsgui -s -w' -o "$windows_source/updater-payload/StationUpdater.exe" ./cmd/station-updater)
 

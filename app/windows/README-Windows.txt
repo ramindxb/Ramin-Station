@@ -1,4 +1,4 @@
-RAMIN STATION 2.1 — WINDOWS
+RAMIN STATION 2.2 — WINDOWS
 
 PORTABLE
 Run "Ramin Station.exe" directly. No installation is required.

@@ -27,7 +27,8 @@
       </div>
     </header>
 
-    <section class="motivation-deck drop-zone" data-drop-category="motivation" aria-label="Motivation videos">
+    <div class="load-error" data-load-error hidden role="alert">Library unavailable. Saving is paused to protect your notes. <button class="deck-key" onclick="location.reload()">RETRY</button></div>
+    <section class="motivation-deck drop-zone" data-drop-category="motivation" aria-label="Motivation videos" inert>
       <div class="section-heading">
         <div><span>01 / PINNED SIGNAL</span><h2>MOTIVATION</h2></div>
         <p>YOUR FIVE GO-TO VIDEOS</p>
@@ -35,7 +36,7 @@
       <div class="motivation-grid" data-motivation-grid></div>
     </section>
 
-    <section class="library-deck drop-zone" data-drop-category="active" aria-label="Saved ideas">
+    <section class="library-deck drop-zone" data-drop-category="active" aria-label="Saved ideas" inert>
       <div class="library-toolbar">
         <div class="section-heading section-heading--compact">
           <div><span>02 / IDEA ARCHIVE</span><h2>LIBRARY</h2></div>
@@ -57,6 +58,10 @@
       <div class="playback-rail">
         <label title="Lossless remux when possible; otherwise a high-quality playable copy. Never overwrites the original."><input type="checkbox" data-auto-playable checked /> AUTO PLAYABLE COPY</label>
         <span>AFTER DOWNLOAD • ORIGINAL ALWAYS KEPT</span>
+        <div class="shuffle-tools">
+          <button type="button" data-reset-picks hidden>SHOW ALL</button>
+          <button type="button" data-surprise>⤨ SURPRISE ME</button>
+        </div>
       </div>
       <div class="idea-grid" data-idea-grid></div>
       <div class="empty-library" data-empty-library>
@@ -86,6 +91,14 @@
       <button type="button" data-close-media-viewer aria-label="Exit full screen">✕ CLOSE · ESC</button>
     </header>
     <div class="media-viewer__content" data-media-viewer-content></div>
+    <section class="moments" data-moments hidden aria-label="Timestamp notes">
+      <form data-moment-form>
+        <output data-clock>0:00</output>
+        <input aria-label="Timestamp note" placeholder="Pause here and note what caught your eye…" maxlength="240" required dir="auto">
+        <button>+ SAVE NOTE</button>
+      </form>
+      <div data-moment-list></div>
+    </section>
   </dialog>
 
   <dialog class="link-dialog" data-link-dialog>

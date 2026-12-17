@@ -1,4 +1,4 @@
-# Ramin Station v2.1 updates
+# Ramin Station v2.2 updates
 
 ## User experience
 
@@ -53,13 +53,13 @@ installer or security bypass is attempted.
 ## Publishing (only after approval)
 
 1. Increment `version` **and** numeric `build` in `app/update-config.json`.
-   v2.1 uses semantic version `2.1.0`, build `210`; the UI displays `V2.1`.
+   v2.2 uses semantic version `2.2.0`, build `220`; the UI displays `V2.2`.
 2. Build/test both platforms. Run `go test ./...` in `app/updater` and
    `node --test app/tests/*.test.js` at the repository root.
 3. Build the distributable archives. Sign only the final, unmodified artifacts:
 
    ```sh
-   node app/updater/sign-update.js sign app/update-config.json dist release-notes/v2.1.0.md /absolute/private/path/station-update-private.pem
+   node app/updater/sign-update.js sign app/update-config.json dist release-notes/v2.2.0.md /absolute/private/path/station-update-private.pem
    ```
 
 4. Upload the packages and `updates-stable.json` to the matching GitHub Release.

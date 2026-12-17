@@ -65,6 +65,7 @@ type application struct {
 	binDir            string
 	client            *http.Client
 	jobMu             sync.Mutex
+	colorDrops        sync.Map
 	jobCancel         context.CancelFunc
 	jobProcess        *exec.Cmd
 	cancelled         bool
@@ -115,7 +116,7 @@ func main() {
 	}
 	configureNativeWindow(app.hwnd)
 	if err := app.initUpdates(); err != nil {
-		app.updateState = map[string]any{"available": false, "platform": "windows", "currentVersion": "2.1.0", "message": "Updater could not start: " + err.Error()}
+		app.updateState = map[string]any{"available": false, "platform": "windows", "currentVersion": "2.2.0", "message": "Updater could not start: " + err.Error()}
 	}
 	if !app.updateReceipt(false) {
 		return
@@ -132,6 +133,7 @@ func main() {
 		_, _ = app.checkUpdates(false)
 	}()
 	w.Run()
+	app.colorDrops.Range(func(_, path any) bool { os.Remove(path.(string)); return true })
 }
 
 func configureNativeWindow(hwnd uintptr) {
@@ -189,6 +191,8 @@ func (a *application) handleBridge(raw string) map[string]any {
 	var result map[string]any
 	var err error
 	switch request.Action {
+	case "colorDropStart", "colorDropChunk", "colorDropRelease":
+		result, err = a.receiveColorDrop(request.Action, request.Payload)
 	case "updateStatus":
 		result = a.updateStatus()
 	case "updateCheck":
@@ -244,6 +248,8 @@ func (a *application) handleBridge(raw string) map[string]any {
 		}
 	case "compress":
 		result, err = a.compress(request.Payload)
+	case "colorFrame", "colorCube", "colorVideo", "colorPhoto":
+		result, err = a.colorDNA(request.Action, request.Payload)
 	case "chooseFolder":
 		result, err = chooseFolder()
 	case "chooseFile":
@@ -438,7 +444,6 @@ func (a *application) saveVisualBrain(value any) (map[string]any, error) {
 	if err := os.WriteFile(temporary, data, 0o600); err != nil {
 		return nil, err
 	}
-	_ = os.Remove(path)
 	if err := os.Rename(temporary, path); err != nil {
 		return nil, err
 	}
@@ -491,6 +496,18 @@ func chooseFolder() (map[string]any, error) {
 func chooseFile(kind string) (map[string]any, error) {
 	filter := "Video Files|*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.webm|All Files|*.*"
 	title := "Choose one video file"
+	if kind == "color" {
+		title = "Choose a clip or still"
+		filter = "Media|*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.webm;*." + strings.Join(photoExtensions, ";*.")
+	}
+	if kind == "heic" {
+		title = "Choose a HEIC / HEIF photo"
+		filter = "HEIC / HEIF|*.heic;*.heif"
+	}
+	if kind == "raw" {
+		title = "Choose a camera RAW photo"
+		filter = "Camera RAW|*." + strings.Join(rawExtensions, ";*.")
+	}
 	if kind == "cookies" {
 		filter = "Netscape Cookies|*.txt|All Files|*.*"
 		title = "Choose a Netscape cookies.txt file"
@@ -1060,20 +1077,31 @@ func (a *application) compress(payload map[string]any) (map[string]any, error) {
 			codecArgs = []string{"-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le", "-c:a", "pcm_s16le"}
 			message = "Creating edit-ready copy of " + filepath.Base(source) + "…"
 		}
-		destination := filepath.Join(outputDir, strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))+suffix+extension)
+		stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source)) + suffix
+		temp, err := os.CreateTemp(outputDir, ".station-*"+extension)
+		if err != nil {
+			return nil, err
+		}
+		temporary := temp.Name()
+		temp.Close()
 		a.emit(message, numberPointer(base))
 		args := append([]string{"-hide_banner", "-loglevel", "warning", "-y", "-i", source}, codecArgs...)
-		args = append(args, "-progress", "pipe:1", "-nostats", destination)
+		args = append(args, "-progress", "pipe:1", "-nostats", temporary)
 		output, runErr := a.runStreaming(ffmpeg, args, "transcode", base, span, duration)
 		if a.wasCancelled() {
-			_ = os.Remove(destination)
+			_ = os.Remove(temporary)
 			return nil, errors.New("operation cancelled")
 		}
 		if runErr != nil {
+			_ = os.Remove(temporary)
 			if len(output) > 900 {
 				output = output[len(output)-900:]
 			}
 			return nil, errors.New(strings.TrimSpace(output))
+		}
+		if err := publishTranscode(temporary, outputDir, stem, extension); err != nil {
+			_ = os.Remove(temporary)
+			return nil, err
 		}
 		a.emit("Finished "+filepath.Base(source), numberPointer(base+span))
 	}
@@ -1082,6 +1110,28 @@ func (a *application) compress(payload map[string]any) (map[string]any, error) {
 		message = fmt.Sprintf("%d edit-ready file(s) created", len(files))
 	}
 	return map[string]any{"message": message, "folder": outputDir}, nil
+}
+
+// MoveFile, unlike os.Rename on Windows, never replaces an existing output.
+func publishTranscode(temp, dir, stem, ext string) error {
+	from, err := windows.UTF16PtrFromString(temp)
+	if err != nil {
+		return err
+	}
+	for i := 1; ; i++ {
+		name := stem
+		if i > 1 {
+			name += fmt.Sprintf(" (%d)", i)
+		}
+		to, err := windows.UTF16PtrFromString(filepath.Join(dir, name+ext))
+		if err != nil {
+			return err
+		}
+		err = windows.MoveFile(from, to)
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
 }
 
 func (a *application) probeDuration(source string) float64 {
@@ -1143,10 +1193,13 @@ func (a *application) wasCancelled() bool {
 	return a.cancelled
 }
 
-func (a *application) runStreaming(executable string, args []string, kind string, progressBase, progressSpan, duration float64) (string, error) {
+func (a *application) runStreaming(executable string, args []string, kind string, progressBase, progressSpan, duration float64, directory ...string) (string, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	command := exec.CommandContext(ctx, executable, args...)
+	if len(directory) > 0 {
+		command.Dir = directory[0]
+	}
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	command.Env = a.environment()
 	reader, writer := io.Pipe()

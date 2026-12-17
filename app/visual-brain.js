@@ -1,7 +1,4 @@
 const nativeBridge = window.webkit?.messageHandlers?.raminStation;
-const keyClick = new Audio('assets/key-click.mp3');
-keyClick.preload = 'auto';
-keyClick.volume = 0.42;
 
 const STORAGE_KEY = 'ramin-station.visual-brain.v1';
 const DB_NAME = 'ramin-station-visual-brain';
@@ -36,6 +33,13 @@ const playableOption = document.querySelector('[data-auto-playable]');
 const mediaViewer = document.querySelector('[data-media-viewer]');
 const mediaViewerContent = document.querySelector('[data-media-viewer-content]');
 let expandedMedia = null;
+let libraryReady = false;
+let picks = null;
+const moments = document.querySelector('[data-moments]');
+const momentForm = moments.querySelector('form');
+const momentInput = momentForm.querySelector('input');
+const clock = moments.querySelector('output');
+const resetPicks = document.querySelector('[data-reset-picks]');
 try { playableOption.checked = localStorage.getItem('ramin-station.auto-playable') !== 'off'; } catch {}
 playableOption.addEventListener('change', () => {
   try { localStorage.setItem('ramin-station.auto-playable', playableOption.checked ? 'on' : 'off'); } catch {}
@@ -66,11 +70,6 @@ function nativeRequest(action, payload = {}) {
   });
 }
 
-function clickSound() {
-  keyClick.currentTime = 0;
-  keyClick.play().catch(() => {});
-}
-
 function newID() {
   return crypto.randomUUID ? crypto.randomUUID() : `signal-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
@@ -96,6 +95,7 @@ function cleanState() {
       title: item.title,
       url: item.url || '',
       note: item.note || '',
+      moments: item.moments || [],
       hashtags: item.hashtags || '',
       mime: item.mime || '',
       name: item.name || '',
@@ -110,6 +110,10 @@ function cleanState() {
 }
 
 async function persistNow(throwOnFailure = false) {
+  if (!libraryReady) {
+    if (throwOnFailure) throw new Error('Library unavailable. Retry loading it first.');
+    return;
+  }
   const payload = cleanState();
   try {
     if (nativeBridge) {
@@ -134,14 +138,19 @@ function scheduleSave() {
 }
 
 function normalizeState(saved) {
-  if (!saved || !Array.isArray(saved.items)) return;
-  state.items = saved.items.filter(item => item && item.id).map(item => ({
+  if (!Array.isArray(saved?.items) || saved.version > 2 || saved.items.some(item => !item?.id ||
+    (item.moments != null && (!Array.isArray(item.moments) || item.moments.some(m =>
+      !Number.isFinite(m?.time) || m.time < 0 || typeof m.text !== 'string'))))) {
+    throw new Error('Invalid library');
+  }
+  state.items = saved.items.map(item => ({
     id: String(item.id),
     type: item.type === 'file' ? 'file' : 'link',
     category: categories.has(item.category) ? item.category : 'saved',
     title: String(item.title || item.name || 'Untitled signal'),
     url: String(item.url || ''),
     note: String(item.note || ''),
+    moments: item.moments || [],
     hashtags: normalizeHashtags(item.hashtags || ''),
     mime: String(item.mime || ''),
     name: String(item.name || ''),
@@ -314,12 +323,16 @@ async function loadState() {
       const result = await nativeRequest('visualBrainLoad');
       normalizeState(result.state);
     } else {
-      normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+      const raw = localStorage.getItem(STORAGE_KEY);
+      normalizeState(raw === null ? {items:[]} : JSON.parse(raw));
     }
   } catch (error) {
-    setStatus('fresh memory');
-    showToast('Starting a fresh Visual Brain.');
+    setStatus('library unavailable');
+    document.querySelector('[data-load-error]').hidden = false;
+    return;
   }
+  libraryReady = true;
+  document.querySelectorAll('[data-drop-category]').forEach(zone => zone.removeAttribute('inert'));
   render();
 }
 
@@ -446,9 +459,58 @@ async function hydrateMedia(container, item) {
   }
 }
 
+function formatTime(seconds) {
+  const t = Math.floor(seconds);
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
+
+function renderMoments() {
+  const {node, item} = expandedMedia;
+  const list = moments.querySelector('[data-moment-list]');
+  list.replaceChildren();
+  for (const mark of item.moments || []) {
+    const row = document.createElement('div');
+    row.className = 'moment';
+    const seek = document.createElement('button');
+    seek.textContent = formatTime(mark.time) + '   ·   ' + mark.text;
+    seek.onclick = () => {
+      node.currentTime = mark.time;
+      node.play().catch(() => { clock.textContent = 'Press play'; });
+    };
+    const remove = document.createElement('button');
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Delete note at ' + formatTime(mark.time));
+    remove.onclick = () => {
+      item.moments = item.moments.filter(m => m !== mark);
+      renderMoments();
+      scheduleSave();
+    };
+    row.append(seek, remove);
+    list.append(row);
+  }
+}
+
+function syncClock() {
+  if (expandedMedia) clock.textContent = formatTime(expandedMedia.node.currentTime);
+}
+momentInput.addEventListener('focus', () => expandedMedia?.node.pause());
+momentForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const text = momentInput.value.trim();
+  if (!text || !expandedMedia) return;
+  const {node, item} = expandedMedia;
+  item.moments ||= [];
+  item.moments.push({time: node.currentTime, text});
+  item.moments.sort((a,b) => a.time - b.time);
+  momentForm.reset();
+  renderMoments();
+  scheduleSave();
+});
+
 function restoreExpandedMedia() {
   if (!expandedMedia) return;
   const {node, origin, controls, trigger} = expandedMedia;
+  node.removeEventListener('timeupdate', syncClock);
   expandedMedia = null;
   if (origin.isConnected) {
     const wasPlaying = 'paused' in node && !node.paused;
@@ -473,7 +535,14 @@ async function expandMedia(media, item, trigger) {
   const node = media.querySelector('video, audio, img');
   if (!node) { showToast('The local preview is not ready yet.'); return; }
   closeMediaViewer();
-  expandedMedia = {node, origin: media, controls: node.controls, trigger};
+  expandedMedia = {node, origin: media, controls: node.controls, trigger, item};
+  moments.hidden = !('currentTime' in node);
+  if (!moments.hidden) {
+    momentForm.reset();
+    syncClock();
+    node.addEventListener('timeupdate', syncClock);
+    renderMoments();
+  }
   document.querySelector('[data-media-viewer-title]').textContent = item.title || 'Media preview';
   const wasPlaying = 'paused' in node && !node.paused;
   mediaViewerContent.replaceChildren(node);
@@ -567,7 +636,7 @@ function createCard(item) {
   const fullscreen = document.createElement('button');
   fullscreen.className = 'idea-card__fullscreen';
   fullscreen.type = 'button';
-  fullscreen.title = 'Full screen preview';
+  fullscreen.title = 'Full screen • Timestamp notes';
   fullscreen.setAttribute('aria-label', `Full screen preview: ${item.title}`);
   fullscreen.hidden = item.type !== 'file' || !/^(video|audio|image)\//.test(item.mime);
   fullscreen.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>';
@@ -612,7 +681,6 @@ function createCard(item) {
     downloadControl.append(downloadButton, progressTrack, percent);
     downloadButton.addEventListener('click', event => {
       event.stopPropagation();
-      clickSound();
       downloadLinkItem(item);
     });
   }
@@ -640,13 +708,11 @@ function createCard(item) {
   });
   fullscreen.addEventListener('click', event => {
     event.stopPropagation();
-    clickSound();
     expandMedia(media, item, fullscreen).catch(() => showToast('Could not open the media preview.'));
   });
 
   open.addEventListener('click', async event => {
     event.stopPropagation();
-    clickSound();
     if (item.type === 'link') {
       if (nativeBridge) nativeRequest('openExternal', {url: item.url}).catch(error => showToast(error.message));
       else window.open(item.url, '_blank', 'noopener');
@@ -669,7 +735,6 @@ function createCard(item) {
   });
   reveal.addEventListener('click', event => {
     event.stopPropagation();
-    clickSound();
     revealManagedFile(item);
   });
 
@@ -723,6 +788,32 @@ function createMotivationSlot(index) {
   return slot;
 }
 
+function pickVideos(items) {
+  const videos = items.filter(item => item.category !== 'motivation' && item.mime?.startsWith('video/'));
+  for (let i = 0; i < Math.min(3, videos.length); i++) {
+    const j = i + Math.floor(Math.random() * (videos.length - i));
+    [videos[i], videos[j]] = [videos[j], videos[i]];
+  }
+  return videos.slice(0, 3).map(item => item.id);
+}
+
+function clearPicks() {
+  picks = null;
+  resetPicks.hidden = true;
+}
+resetPicks.onclick = () => { clearPicks(); render(); };
+document.querySelector('[data-surprise]').onclick = () => {
+  const ids = pickVideos(state.items);
+  if (!ids.length) { showToast('Add or download a video in Library first.'); return; }
+  document.querySelector('[data-search]').value = searchQuery = '';
+  activeCategory = 'all';
+  document.querySelectorAll('[data-category]').forEach(el => el.classList.toggle('is-active', el.dataset.category === 'all'));
+  picks = ids;
+  resetPicks.hidden = false;
+  render();
+  ideaGrid.scrollTop = 0;
+};
+
 function render() {
   closeMediaViewer();
   revokeRenderedURLs();
@@ -733,11 +824,11 @@ function render() {
   motivation.forEach(item => motivationGrid.append(createCard(item)));
   for (let index = motivation.length; index < motivationLimit; index += 1) motivationGrid.append(createMotivationSlot(index));
 
-  const filtered = state.items.filter(item => {
+  const filtered = picks ? picks.map(id => state.items.find(item => item.id === id && item.category !== 'motivation')).filter(Boolean) : state.items.filter(item => {
     if (item.category === 'motivation') return false;
     if (activeCategory !== 'all' && item.category !== activeCategory) return false;
     if (!searchQuery) return true;
-    const haystack = `${item.title} ${item.note} ${item.hashtags || ''} ${item.url} ${item.name}`.toLowerCase();
+    const haystack = `${item.title} ${item.note} ${item.hashtags || ''} ${item.url} ${item.name} ${(item.moments || []).map(m => m.text).join(' ')}`.toLowerCase();
     return haystack.includes(searchQuery);
   });
   filtered.forEach(item => ideaGrid.append(createCard(item)));
@@ -755,6 +846,7 @@ function canAddToMotivation(count = 1) {
 }
 
 async function addFiles(fileList, requestedCategory) {
+  clearPicks();
   const files = [...fileList].filter(file => /^(video|audio|image)\//.test(file.type));
   if (!files.length) {
     showToast('Drop a video, image, or audio file.');
@@ -802,6 +894,7 @@ async function addFiles(fileList, requestedCategory) {
 }
 
 function addLink(urlValue, titleValue, noteValue, hashtagValue, requestedCategory) {
+  clearPicks();
   let url;
   try {
     url = new URL(urlValue);
@@ -897,7 +990,6 @@ function hideCardMenu() {
 }
 
 document.querySelector('[data-add-files]').addEventListener('click', () => {
-  clickSound();
   fileInput.click();
 });
 fileInput.addEventListener('change', async () => {
@@ -906,7 +998,6 @@ fileInput.addEventListener('change', async () => {
 });
 
 document.querySelector('[data-add-link]').addEventListener('click', () => {
-  clickSound();
   document.querySelector('[data-link-category]').value = activeCategory === 'all' ? 'saved' : activeCategory;
   linkDialog.showModal();
   document.querySelector('[data-link-url]').focus();
@@ -931,12 +1022,13 @@ document.querySelector('[data-category-tabs]').addEventListener('click', event =
   const button = event.target.closest('[data-category]');
   if (!button) return;
   activeCategory = button.dataset.category;
+  clearPicks();
   document.querySelectorAll('[data-category]').forEach(node => node.classList.toggle('is-active', node === button));
-  clickSound();
   render();
 });
 document.querySelector('[data-search]').addEventListener('input', event => {
   searchQuery = event.target.value.trim().toLowerCase();
+  clearPicks();
   render();
 });
 
@@ -945,7 +1037,6 @@ cardMenu.addEventListener('click', event => {
   const id = contextItemID;
   hideCardMenu();
   if (!action || !id) return;
-  clickSound();
   if (action === 'reveal') revealManagedFile(state.items.find(item => item.id === id));
   else if (action === 'playable') {
     const item = state.items.find(item => item.id === id);
@@ -971,6 +1062,7 @@ document.querySelectorAll('[data-drop-category]').forEach(zone => {
   });
   zone.addEventListener('drop', async event => {
     event.preventDefault();
+    if (!libraryReady) return;
     event.stopPropagation();
     zone.classList.remove('is-drop-target');
     dropOverlay.classList.remove('is-visible');
@@ -1009,7 +1101,6 @@ document.addEventListener('drop', () => {
 document.querySelectorAll('[data-window]').forEach(control => {
   control.addEventListener('click', event => {
     event.stopPropagation();
-    clickSound();
     nativeBridge?.postMessage({id: Date.now(), action: 'windowControl', payload: {control: control.dataset.window}});
   });
 });

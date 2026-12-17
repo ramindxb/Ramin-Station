@@ -16,7 +16,7 @@ final class StationUpdater {
         helper = bundle.appendingPathComponent("Contents/Helpers/StationUpdater")
         config = bundle.appendingPathComponent("Contents/Resources/app/update-config.json")
         let settings = (try? Data(contentsOf: config)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        snapshot = ["available": false, "currentVersion": settings?["version"] as? String ?? "2.1.0", "platform": "macos", "message": "Updates have not been checked yet"]
+        snapshot = ["available": false, "currentVersion": settings?["version"] as? String ?? "2.2.0", "platform": "macos", "message": "Updates have not been checked yet"]
         let args = CommandLine.arguments
         if let index = args.firstIndex(of: "--station-update-receipt"), index+1 < args.count { receiptID = args[index+1] } else { receiptID = nil }
     }

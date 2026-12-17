@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramin Station • Color DNA</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="color-dna.css"><link rel="stylesheet" href="updates.css"></head>
+<body>
+<div class="window-drag-strip" data-window-drag>RAMIN STATION <i></i> DRAG TO MOVE</div>
+<main>
+<header><a href="index.html">‹ MAIN MENU</a><h1>COLOR DNA</h1><div><button data-window="zoom" aria-label="Zoom"></button><button data-window="minimize" aria-label="Minimize"></button><button data-window="close" aria-label="Close"></button></div></header>
+<section>
+<div class="row"><label>INPUT <select id="profile">
+<option value="photo">Photo • sRGB</option>
+<option value="heic">HEIC / HEIF • Photo</option>
+<option value="raw">RAW • Camera / DNG</option>
+<option value="709" selected>Rec.709 • SDR</option><option value="cine">Sony S-Log3 • S-Gamut3.Cine</option><option value="sony">Sony S-Log3 • S-Gamut3</option>
+<option value="apple">Apple Log • BT.2020</option><option value="hlg">Apple HDR • HLG → SDR</option>
+</select></label><button id="open" data-drop="source">+ PHOTO / VIDEO</button><button id="ref" data-drop="reference">+ REFERENCE</button></div>
+<div class="monitors">
+<figure data-drop="source"><canvas id="before"></canvas><span class="drop-hint">↓ Drop source photo or video</span><figcaption id="original">SOURCE</figcaption></figure>
+<figure data-drop="reference"><canvas id="after"></canvas><span class="drop-hint">↓ Drop reference to match</span><figcaption id="output">OUTPUT / REC.709</figcaption></figure>
+</div>
+<div class="row"><label id="scrub">FRAME <input id="time" type="range" value="0" max="0" step=".05"><output id="seconds">0.00s</output></label>
+<div id="palette"></div></div>
+</section>
+<section class="settings">
+<div><div class="row"><b>01 / WHITE BALANCE</b><button id="auto">AUTO WB</button></div>
+<label>Warmth<input type="range" id="temp" min="-100" max="100" value="0"><output>0</output></label>
+<label>Tint<input type="range" id="tint" min="-100" max="100" value="0"><output>0</output></label>
+<small>Click neutral gray in Source to balance. Values use Color DNA units.</small></div>
+<div data-drop="reference"><div class="row"><b>02 / COLOR MATCH</b><button id="reset">RESET</button></div>
+<div class="row"><canvas id="reference" width="98" height="54"></canvas><label>Mix<input type="range" id="mix" min="0" max="100" value="60" disabled><output>60%</output></label></div>
+<small id="refname">Reference: SDR clip, HEIC, JPG, PNG or supported camera RAW.</small></div>
+</section>
+<footer><span id="status" role="status">Choose a camera profile or export its base LUT.</span>
+<button id="cube">EXPORT .CUBE</button><button id="video" disabled>MAKE SDR MP4</button><button id="cancel" hidden>CANCEL</button></footer>
+</main><script src="color-engine.js"></script><script src="color-dna.js"></script><script src="updates.js"></script></body></html>

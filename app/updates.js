@@ -9,10 +9,10 @@
     requests.delete(id); result?.error ? request.reject(new Error(result.error)) : request.resolve(result);
   };
   const request = (action,payload={}) => new Promise((resolve,reject) => {
-    if (!bridge) return resolve({available:false,platform:'browser',currentVersion:'2.1.0',message:'Open the desktop app to check for and install updates.'});
+    if (!bridge) return resolve({available:false,platform:'browser',currentVersion:'2.2.0',message:'Open the desktop app to check for and install updates.'});
     const id=--sequence;requests.set(id,{resolve,reject});bridge.postMessage({id,action,payload});
   });
-  let state={available:false,currentVersion:'2.1.0'},installing=false,checking=false;
+  let state={available:false,currentVersion:'2.2.0'},installing=false,checking=false;
   const menuKey=document.createElement('button');menuKey.type='button';menuKey.className='station-file-key';menuKey.textContent='···';menuKey.setAttribute('aria-label','File menu');menuKey.setAttribute('aria-expanded','false');
   const menu=document.createElement('div');menu.className='station-update-menu';menu.hidden=true;
   const checkKey=document.createElement('button');checkKey.type='button';checkKey.textContent='Check for Updates…';menu.append(checkKey);

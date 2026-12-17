@@ -8,9 +8,6 @@ const terminal = document.querySelector('[data-terminal]');
 const progressBar = document.querySelector('[data-progress-bar]');
 const progressLabel = document.querySelector('[data-progress-label]');
 const selections = {};
-const keyClick = new Audio('assets/key-click.mp3');
-keyClick.preload = 'auto';
-keyClick.volume = 0.48;
 const nativeBridge = window.webkit?.messageHandlers?.raminStation;
 let nativeRequestID = 0;
 const nativeRequests = new Map();
@@ -43,11 +40,6 @@ function nativeRequest(action, payload = {}) {
     nativeRequests.set(id, {resolve, reject});
     nativeBridge.postMessage({id, action, payload});
   });
-}
-
-function clickSound() {
-  keyClick.currentTime = 0;
-  keyClick.play().catch(() => {});
 }
 
 function appendLog(message) {
@@ -121,7 +113,6 @@ document.querySelectorAll('[data-choice-group]').forEach(group => {
       });
       selections.quality = labels[0][0];
     }
-    clickSound();
     updateSummary();
   });
 });
@@ -157,7 +148,6 @@ document.querySelector('[data-paste]').addEventListener('click', async () => {
     input.focus();
     setStatus('paste manually');
   }
-  clickSound();
 });
 
 document.querySelector('[data-choose-file]')?.addEventListener('click', async () => {
@@ -167,7 +157,6 @@ document.querySelector('[data-choose-file]')?.addEventListener('click', async ()
   } catch (error) {
     setStatus(error?.message || 'file selection failed');
   }
-  clickSound();
 });
 
 const cookieSource = document.querySelector('#cookie-source');
@@ -188,7 +177,6 @@ cookieFileKey?.addEventListener('click', async () => {
   } catch (error) {
     setStatus(error?.message || 'cookie file failed');
   }
-  clickSound();
 });
 
 input.addEventListener('keydown', async event => {
@@ -239,13 +227,11 @@ async function checkDependencies(install = false) {
 }
 
 document.querySelector('[data-setup]').addEventListener('click', () => {
-  clickSound();
   checkDependencies(true);
 });
 
 runKey.addEventListener('click', async () => {
   if (jobRunning) return;
-  clickSound();
   runKey.classList.add('is-pressed');
   setTimeout(() => runKey.classList.remove('is-pressed'), 150);
   if (!input.value.trim()) {
@@ -306,7 +292,6 @@ runKey.addEventListener('click', async () => {
 
 cancelKey.addEventListener('click', async () => {
   if (!jobRunning) return;
-  clickSound();
   setStatus('cancelling');
   appendLog('Cancel requested…');
   try {
@@ -320,7 +305,6 @@ cancelKey.addEventListener('click', async () => {
 
 document.querySelectorAll('[data-window]').forEach(control => {
   control.addEventListener('click', () => {
-    clickSound();
     if (nativeBridge) nativeRequest('windowControl', {control: control.dataset.window}).catch(() => {});
   });
 });

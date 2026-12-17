@@ -47,135 +47,130 @@ body {
 .window-drag-strip i { width: 42px; height: 2px; border-radius: 2px; background: repeating-linear-gradient(90deg, rgba(204,205,210,.28) 0 3px, transparent 3px 6px); }
 .window-drag-strip b { font-weight: 500; color: rgba(204,205,210,.25); }
 
+/* The faceplate fills the native window below its draggable strip. Only
+   the key artwork is aspect constrained; it never scales the window controls. */
 .station {
+  margin-top: 24px;
+  width: 100vw;
+  height: calc(100vh - 24px);
   position: relative;
-  width: min(100vw, calc(100vh * 1.5988));
-  aspect-ratio: 1586 / 992;
+  display: grid;
+  grid-template-rows: 12% minmax(0,1fr) 7%;
+  justify-items: center;
+  align-items: center;
+  overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  background:
+    linear-gradient(#ffffff09 1px, transparent 1px) center / 18px 18px,
+    linear-gradient(90deg,#ffffff09 1px, transparent 1px) center / 18px 18px,
+    radial-gradient(ellipse at top left, #393a40, transparent 58%),
+    linear-gradient(115deg,#17191e,#08090b);
+  box-shadow: inset 0 0 0 1px #ffffff26, inset 0 1px 1px #ffffff24;
+}
+.station__brand {
+  text-align: center;
+  font: 500 clamp(17px,3.25vh,36px)/1.2 "Exo 2","Avenir Next",system-ui,sans-serif;
+  color: #e6e7ec;
+  letter-spacing: .09em;
+  text-shadow: 0 2px 3px #000;
+}
+.station__brand small {
+  display:block;
+  margin-top:.24em;
+  font-size:.49em;
+  letter-spacing:.13em;
+  color:var(--silver);
+}
+.station__keys {
+  height: min(100%,62vw);
+  width: min(94vw, calc((100vh - 24px) * 1.215));
+  display: grid;
+  grid-template-rows: 226fr 218fr 224fr 216fr;
+  gap: 1.35%;
   container-type: inline-size;
 }
-
-.station__art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-
-.station__subtitle {
-  position: absolute;
-  top: 12.65%;
-  left: 50%;
-  width: 20%;
-  height: 3.15%;
-  display: grid;
-  place-items: center;
-  transform: translateX(-50%);
-  color: #cccdd2;
-  background: radial-gradient(ellipse, #181b1e 50%, #15181b);
-  border-radius: .4cqw;
-  font-family: "Exo 2", "Avenir Next", system-ui, sans-serif;
-  font-size: 1.16cqw;
-  font-weight: 350;
-  line-height: 1;
-  letter-spacing: .1em;
-  pointer-events: none;
-}
-
 .physical-key {
-  position: absolute;
-  left: 6.7%;
-  width: 88.5%;
+  position: relative;
+  border: none;
+  background: #060709;
+  border-radius: 3.7cqw / 23%;
   padding: 0;
-  border: 0;
-  border-radius: 3.2vw;
-  background: transparent;
+  box-shadow: 0 .42vh .55vh #000c;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  outline: none;
 }
-
-.physical-key--download { top: 19.05%; height: 22.4%; }
-.physical-key--compress { top: 43.35%; height: 21.75%; }
-.physical-key--visual-brain { top: 66.05%; height: 22.25%; }
-
 .physical-key__surface {
   position: absolute;
-  inset: 1.5%;
+  inset: 0;
   border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255,255,255,.055), transparent 24%, rgba(0,0,0,.10));
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.20),
-    inset 0 -2px 5px rgba(0,0,0,.16);
-  transition: transform 115ms cubic-bezier(.2,.8,.2,1), box-shadow 115ms ease, filter 115ms ease;
+  background-image: url(assets/base-ui.png);
+  background-repeat: no-repeat;
+  transition: transform 115ms ease, filter 115ms ease;
+  pointer-events: none;
 }
-
+/* CSS percentage offsets are relative to the unused part of each sprite. */
 .physical-key--download .physical-key__surface {
-  filter: drop-shadow(0 .45vw .42vw rgba(19, 49, 86, .38));
+  background-size: 113.78% 438.94%;
+  background-position: 52.08% 24.28%;
 }
-
 .physical-key--compress .physical-key__surface {
-  filter: drop-shadow(0 .95vw .55vw rgba(0, 0, 0, .72));
+  background-size: 113.78% 455.05%;
+  background-position: 52.08% 55.3%;
 }
-
 .physical-key--visual-brain .physical-key__surface {
-  filter: drop-shadow(0 .7vw .52vw rgba(0, 0, 0, .64));
+  background-size: 113.78% 442.86%;
+  background-position: 52.08% 85.29%;
 }
-
-.physical-key:hover .physical-key__surface {
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.28),
-    inset 0 -2px 6px rgba(0,0,0,.20),
-    0 0 1.2vw rgba(204,205,210,.08);
+.physical-key--color .physical-key__surface {
+  background-image: url(assets/color-dna.png);
+  background-size: 105.85% 228.39%;
+  background-position: center 49.14%;
 }
-
+.physical-key:hover .physical-key__surface { filter: brightness(1.1); }
 .physical-key.is-selected .physical-key__surface,
 .physical-key:active .physical-key__surface {
-  transform: translateY(.52vw) scale(.997);
-  box-shadow:
-    inset 0 .35vw .7vw rgba(0,0,0,.40),
-    inset 0 1px 0 rgba(255,255,255,.10),
-    0 .12vw .18vw rgba(0,0,0,.55);
+  transform: translateY(.38vh) scale(.997);
   filter: brightness(.94) saturate(1.08);
 }
-
-.physical-key:focus-visible {
-  outline: 2px solid var(--silver);
-  outline-offset: .35vw;
-}
-
+.physical-key:focus-visible { outline: 2px solid var(--silver); outline-offset: 2px; }
 .home-window-controls {
-  position: absolute;
-  top: 8.15%;
-  right: 7.45%;
-  width: 5.05%;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10%;
-  z-index: 5;
+  position:absolute;
+  top:6%;
+  right:3%;
+  transform:translateY(-50%);
+  display:flex;
 }
-
 .home-window-controls button {
-  aspect-ratio: 1;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
+  appearance: none;
+  padding:0;
+  border:0;
+  width:clamp(26px,3.8vh,40px);
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  background:transparent;
+  cursor:pointer;
 }
-
-.home-window-controls button:hover { box-shadow: 0 0 .75vw rgba(255,255,255,.55), inset 0 0 0 1px rgba(255,255,255,.7); }
-
+.home-window-controls [data-window="zoom"] { color:#55d943; }
+.home-window-controls [data-window="minimize"] { color:#ffbd38; }
+.home-window-controls [data-window="close"] { color:#ff6252; }
+.home-window-controls button::before {
+  content:"";
+  width:48%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:linear-gradient(#ffffff38,transparent 60%,#0002),currentColor;
+  box-shadow:inset 0 1px 1px #fff6,0 1px 3px #000;
+}
+.home-window-controls button:is(:hover,:focus-visible)::before {
+  box-shadow:inset 0 1px 1px #fff6,0 0 0 1px #111,0 0 0 2px #fffd,0 0 10px currentColor;
+}
+.home-window-controls button:focus-visible { outline:none; }
 .support-hotspot {
-  position: absolute;
-  left: 46.3%;
-  bottom: 2.1%;
-  width: 7.4%;
-  height: 6.2%;
-  border-radius: 1vw;
-  z-index: 4;
+  position:relative;
+  height:100%;
+  width:clamp(55px,9vh,98px);
+  background:url(assets/ramin-logo.png) center / auto 50% no-repeat;
 }
 
 .support-hotspot span {
@@ -202,10 +197,9 @@ body {
 
 .status {
   position: absolute;
-  left: 50%;
-  bottom: 2.15%;
+  left: 7%;
+  bottom: 2.6%;
   margin: 0;
-  transform: translateX(-50%);
   color: rgba(204,205,210,.54);
   font-size: clamp(8px, .72vw, 13px);
   letter-spacing: .18em;
